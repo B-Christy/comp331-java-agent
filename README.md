@@ -109,6 +109,11 @@ The demo creates `workspace/calculator/tool-demo-output.txt` and leaves it there
 - The demo leaves `workspace/calculator/tool-demo-output.txt` behind.
 - Maven can execute project code/plugins.
 
+## Lab 4: Risk Analysis and Production Readiness
+
+See [RISK_ANALYSIS.md](./RISK_ANALYSIS.md) for the risk table, readiness
+checklist, Copilot analysis notes, and baseline test results.
+
 ## AI Usage
 
 ### Accepted
