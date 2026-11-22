@@ -61,7 +61,7 @@ I decided not to block every file named .env. That rule could miss secrets with 
 
 - [ ] Isolate Maven and project code from my other files, credentials, and
       network access.
-- [ ] Make sure timeout or interruption does not leave a process running.
+- [x] Make sure timeout or interruption does not leave a process running.
 - [ ] Make sure a long test log does not hide the final result.
 
 ## Lab 5 and final-project priorities
