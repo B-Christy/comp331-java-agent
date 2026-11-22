@@ -12,7 +12,7 @@ import org.junit.rules.TemporaryFolder;
 
 public class ReadFileToolTest {
 
-    private static final int MAX_CHARACTERS = 10_000;
+    private static final int MAX_UTF16_CODE_UNITS = 10_000;
     private static final String TRUNCATION_NOTICE
             = "\n[truncated: file exceeds 10,000 characters]";
 
@@ -32,7 +32,7 @@ public class ReadFileToolTest {
     @Test
     public void readsContentBelowCharacterLimitWithoutTruncationNotice() throws Exception {
         Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
-        String contents = "a".repeat(MAX_CHARACTERS - 1);
+        String contents = "a".repeat(MAX_UTF16_CODE_UNITS - 1);
         Files.writeString(sandbox.resolve("message.txt"), contents);
         ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
 
@@ -42,7 +42,7 @@ public class ReadFileToolTest {
     @Test
     public void readsContentAtCharacterLimitWithoutTruncationNotice() throws Exception {
         Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
-        String contents = "a".repeat(MAX_CHARACTERS);
+        String contents = "a".repeat(MAX_UTF16_CODE_UNITS);
         Files.writeString(sandbox.resolve("message.txt"), contents);
         ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
 
@@ -52,14 +52,14 @@ public class ReadFileToolTest {
     @Test
     public void marksContentAboveCharacterLimitAsTruncated() throws Exception {
         Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
-        String contents = "a".repeat(MAX_CHARACTERS + 1);
+        String contents = "a".repeat(MAX_UTF16_CODE_UNITS + 1);
         Files.writeString(sandbox.resolve("message.txt"), contents);
         ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
 
         String result = tool.execute("message.txt");
-        int contentLimit = MAX_CHARACTERS - TRUNCATION_NOTICE.length();
+        int contentLimit = MAX_UTF16_CODE_UNITS - TRUNCATION_NOTICE.length();
 
-        assertEquals(MAX_CHARACTERS, result.length());
+        assertEquals(MAX_UTF16_CODE_UNITS, result.length());
         assertEquals(contents.substring(0, contentLimit) + TRUNCATION_NOTICE, result);
         assertTrue(result.endsWith(TRUNCATION_NOTICE));
     }
@@ -68,7 +68,7 @@ public class ReadFileToolTest {
     public void doesNotSplitSurrogatePairAtTruncationBoundary() throws Exception {
         Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
         String emoji = new String(Character.toChars(0x1F600));
-        int contentLimit = MAX_CHARACTERS - TRUNCATION_NOTICE.length();
+        int contentLimit = MAX_UTF16_CODE_UNITS - TRUNCATION_NOTICE.length();
         String contents = "a".repeat(contentLimit - 1)
                 + emoji
                 + "b".repeat(TRUNCATION_NOTICE.length());
@@ -78,7 +78,7 @@ public class ReadFileToolTest {
         String result = tool.execute("message.txt");
 
         assertEquals("a".repeat(contentLimit - 1) + TRUNCATION_NOTICE, result);
-        assertTrue(result.length() <= MAX_CHARACTERS);
+        assertTrue(result.length() <= MAX_UTF16_CODE_UNITS);
     }
 
     @Test
@@ -135,7 +135,7 @@ public class ReadFileToolTest {
 
         assertEquals("read_file", tool.name());
         assertEquals(
-                "Reads up to 10,000 characters from a file in the sandbox.",
+                "Reads up to 10,000 UTF-16 code units from a file in the sandbox.",
                 tool.description());
     }
 }

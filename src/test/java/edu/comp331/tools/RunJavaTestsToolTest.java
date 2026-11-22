@@ -129,12 +129,38 @@ public class RunJavaTestsToolTest {
         RunJavaTestsTool tool = new RunJavaTestsTool(
                 new SandboxPaths(sandbox),
                 (command, directory, timeout)
-                -> new RunJavaTestsTool.ProcessResult(-1, "Still running", true));
+                -> new RunJavaTestsTool.ProcessResult(0, "Still running", true));
 
         String result = tool.execute("project");
 
         assertTrue(result.startsWith("Maven tests timed out after 5 minutes."));
         assertFalse(result.startsWith("Maven tests exited with code 0."));
         assertTrue(result.contains("Still running"));
+    }
+
+    @Test
+    public void reportsInterruptedRunAndRestoresInterruptStatus() throws Exception {
+        Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
+        Path project = Files.createDirectory(sandbox.resolve("project"));
+        Files.writeString(project.resolve("pom.xml"), "<project/>");
+
+        RunJavaTestsTool tool = new RunJavaTestsTool(
+                new SandboxPaths(sandbox),
+                (command, directory, timeout) -> {
+                    throw new InterruptedException("interrupted while waiting");
+                });
+
+        try {
+            ToolException exception = assertThrows(
+                    ToolException.class, () -> tool.execute("project"));
+
+            assertEquals(
+                    "Running the requested tests was interrupted.",
+                    exception.getMessage());
+            assertTrue(exception.getCause() instanceof InterruptedException);
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
     }
 }

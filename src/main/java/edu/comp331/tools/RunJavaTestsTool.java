@@ -20,6 +20,7 @@ public final class RunJavaTestsTool implements AgentTool<String, String> {
             ? List.of("cmd.exe", "/d", "/s", "/c", "mvn.cmd test")
             : List.of("mvn", "test");
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
+    private static final Duration CLEANUP_TIMEOUT = Duration.ofSeconds(2);
     private static final int MAX_OUTPUT_CHARACTERS = 100_000;
 
     private final SandboxPaths paths;
@@ -115,19 +116,143 @@ public final class RunJavaTestsTool implements AgentTool<String, String> {
                     .start();
 
             StringBuilder output = new StringBuilder();
-            Thread outputReader = new Thread(() -> readOutput(process, output), "maven-test-output");
+            Thread outputReader = new Thread(
+                    () -> readOutput(process, output),
+                    "maven-test-output");
             outputReader.setDaemon(true);
             outputReader.start();
 
-            boolean completed = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            if (!completed) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                process.destroyForcibly();
-                process.waitFor();
-            }
-            outputReader.join();
+            boolean completed;
+            try {
+                completed = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
 
-            return new ProcessResult(completed ? process.exitValue() : -1, output.toString(), !completed);
+                if (!completed) {
+                    IOException cleanupFailure = terminateAndCleanup(process, outputReader);
+                    appendCleanupFailure(output, cleanupFailure);
+                } else {
+                    outputReader.join(CLEANUP_TIMEOUT.toMillis());
+                    if (outputReader.isAlive()) {
+                        IOException cleanupFailure = terminateAndCleanup(process, outputReader);
+                        if (cleanupFailure != null) {
+                            throw cleanupFailure;
+                        }
+                    }
+                }
+            } catch (InterruptedException interrupted) {
+                try {
+                    IOException cleanupFailure = terminateAndCleanup(process, outputReader);
+                    if (cleanupFailure != null) {
+                        interrupted.addSuppressed(cleanupFailure);
+                    }
+                } catch (InterruptedException cleanupInterrupted) {
+                    interrupted.addSuppressed(cleanupInterrupted);
+                }
+                throw interrupted;
+            }
+
+            String capturedOutput;
+            synchronized (output) {
+                capturedOutput = output.toString();
+            }
+
+            return new ProcessResult(
+                    completed ? process.exitValue() : -1,
+                    capturedOutput,
+                    !completed);
+        }
+
+        private static IOException terminateAndCleanup(
+                Process process,
+                Thread outputReader) throws InterruptedException {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+
+            IOException cleanupFailure = null;
+            try {
+                process.getInputStream().close();
+            } catch (IOException e) {
+                cleanupFailure = e;
+            }
+
+            long deadline = System.nanoTime() + CLEANUP_TIMEOUT.toNanos();
+            InterruptedException cleanupInterrupted = null;
+
+            while (process.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    break;
+                }
+
+                try {
+                    process.waitFor(remaining, TimeUnit.NANOSECONDS);
+                } catch (InterruptedException e) {
+                    if (cleanupInterrupted == null) {
+                        cleanupInterrupted = e;
+                    } else {
+                        cleanupInterrupted.addSuppressed(e);
+                    }
+                }
+            }
+
+            while (outputReader.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    break;
+                }
+
+                long millis = TimeUnit.NANOSECONDS.toMillis(remaining);
+                int nanos = (int) (remaining - TimeUnit.MILLISECONDS.toNanos(millis));
+
+                try {
+                    outputReader.join(millis, nanos);
+                } catch (InterruptedException e) {
+                    if (cleanupInterrupted == null) {
+                        cleanupInterrupted = e;
+                    } else {
+                        cleanupInterrupted.addSuppressed(e);
+                    }
+                }
+            }
+
+            if (process.isAlive()) {
+                cleanupFailure = addCleanupFailure(
+                        cleanupFailure,
+                        new IOException("Maven process did not stop within the cleanup timeout."));
+            }
+            if (outputReader.isAlive()) {
+                cleanupFailure = addCleanupFailure(
+                        cleanupFailure,
+                        new IOException("Maven output reader did not stop within the cleanup timeout."));
+            }
+
+            if (cleanupInterrupted != null) {
+                if (cleanupFailure != null) {
+                    cleanupInterrupted.addSuppressed(cleanupFailure);
+                }
+                throw cleanupInterrupted;
+            }
+
+            return cleanupFailure;
+        }
+
+        private static IOException addCleanupFailure(IOException current, IOException additional) {
+            if (current == null) {
+                return additional;
+            }
+            current.addSuppressed(additional);
+            return current;
+        }
+
+        private static void appendCleanupFailure(StringBuilder output, IOException failure) {
+            if (failure == null) {
+                return;
+            }
+
+            synchronized (output) {
+                output.append(System.lineSeparator())
+                        .append("Cleanup did not complete: ")
+                        .append(failure.getMessage());
+            }
         }
 
         private static void readOutput(Process process, StringBuilder output) {

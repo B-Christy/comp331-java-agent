@@ -34,7 +34,7 @@ Some protections were already in the project before this lab. SandboxPaths.java 
 
 ### Mitigations not selected for this coursework change
 
-decided not to block every file named .env. That rule could miss secrets with other names and might block a file a project legitimately needs. For this demo, keeping the sandbox root at workspace/calculator keeps the repository’s .env outside it. A real human approval flow and OS-level process isolation also seem beyond this small demo; I would revisit them before connecting the tools to an agent or running untrusted projects.
+I decided not to block every file named .env. That rule could miss secrets with other names and might block a file a project legitimately needs. For this demo, keeping the sandbox root at workspace/calculator keeps the repository’s .env outside it. A real human approval flow and OS-level process isolation also seem beyond this small demo; I would revisit them before connecting the tools to an agent or running untrusted projects.
 
 ## Production-readiness checklist
 
@@ -44,8 +44,8 @@ decided not to block every file named .env. That rule could miss secrets with ot
 - [x] Reads cap at 10,000 characters.
 - [x] Maven is run with a fixed command.
 - [x] Existing tests passed.
-- [ ] File reads say when they are incomplete.
-- [ ] Tests cover nonzero exits and timeouts.
+- [x] File reads say when they are incomplete.
+- [x] Tests cover nonzero exits and timeouts.
 - [x] The demo uses `workspace/calculator` as its sandbox.
 
 ### Before letting an agent use the tools
