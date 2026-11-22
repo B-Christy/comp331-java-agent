@@ -1,17 +1,20 @@
 package edu.comp331.tools;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class ReadFileToolTest {
+
+    private static final int MAX_CHARACTERS = 10_000;
+    private static final String TRUNCATION_NOTICE
+            = "\n[truncated: file exceeds 10,000 characters]";
 
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -27,16 +30,55 @@ public class ReadFileToolTest {
     }
 
     @Test
-    public void limitsReadToTenThousandCharacters() throws Exception {
+    public void readsContentBelowCharacterLimitWithoutTruncationNotice() throws Exception {
         Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
-        String contents = "a".repeat(10_001);
+        String contents = "a".repeat(MAX_CHARACTERS - 1);
+        Files.writeString(sandbox.resolve("message.txt"), contents);
+        ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
+
+        assertEquals(contents, tool.execute("message.txt"));
+    }
+
+    @Test
+    public void readsContentAtCharacterLimitWithoutTruncationNotice() throws Exception {
+        Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
+        String contents = "a".repeat(MAX_CHARACTERS);
+        Files.writeString(sandbox.resolve("message.txt"), contents);
+        ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
+
+        assertEquals(contents, tool.execute("message.txt"));
+    }
+
+    @Test
+    public void marksContentAboveCharacterLimitAsTruncated() throws Exception {
+        Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
+        String contents = "a".repeat(MAX_CHARACTERS + 1);
+        Files.writeString(sandbox.resolve("message.txt"), contents);
+        ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
+
+        String result = tool.execute("message.txt");
+        int contentLimit = MAX_CHARACTERS - TRUNCATION_NOTICE.length();
+
+        assertEquals(MAX_CHARACTERS, result.length());
+        assertEquals(contents.substring(0, contentLimit) + TRUNCATION_NOTICE, result);
+        assertTrue(result.endsWith(TRUNCATION_NOTICE));
+    }
+
+    @Test
+    public void doesNotSplitSurrogatePairAtTruncationBoundary() throws Exception {
+        Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
+        String emoji = new String(Character.toChars(0x1F600));
+        int contentLimit = MAX_CHARACTERS - TRUNCATION_NOTICE.length();
+        String contents = "a".repeat(contentLimit - 1)
+                + emoji
+                + "b".repeat(TRUNCATION_NOTICE.length());
         Files.writeString(sandbox.resolve("message.txt"), contents);
         ReadFileTool tool = new ReadFileTool(new SandboxFileStore(sandbox));
 
         String result = tool.execute("message.txt");
 
-        assertEquals(10_000, result.length());
-        assertEquals(contents.substring(0, 10_000), result);
+        assertEquals("a".repeat(contentLimit - 1) + TRUNCATION_NOTICE, result);
+        assertTrue(result.length() <= MAX_CHARACTERS);
     }
 
     @Test
@@ -92,6 +134,8 @@ public class ReadFileToolTest {
                 new SandboxFileStore(temporaryFolder.getRoot().toPath()));
 
         assertEquals("read_file", tool.name());
-        assertEquals("Reads up to 10,000 characters from a file in the sandbox.", tool.description());
+        assertEquals(
+                "Reads up to 10,000 characters from a file in the sandbox.",
+                tool.description());
     }
 }

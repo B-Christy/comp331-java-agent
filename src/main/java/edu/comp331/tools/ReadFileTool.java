@@ -7,6 +7,8 @@ import java.nio.file.Path;
 public class ReadFileTool implements AgentTool<String, String> {
 
     private static final int MAX_CHARACTERS = 10_000;
+    private static final String TRUNCATION_NOTICE
+            = "\n[truncated: file exceeds 10,000 characters]";
 
     private final SandboxFiles files;
 
@@ -36,7 +38,18 @@ public class ReadFileTool implements AgentTool<String, String> {
                 throw new ToolException("The path must be relative to the sandbox.");
             }
 
-            return files.read(requested, MAX_CHARACTERS);
+            String content = files.read(requested, MAX_CHARACTERS + 1);
+            if (content.length() <= MAX_CHARACTERS) {
+                return content;
+            }
+
+            int contentLimit = MAX_CHARACTERS - TRUNCATION_NOTICE.length();
+            if (contentLimit > 0
+                    && Character.isHighSurrogate(content.charAt(contentLimit - 1))
+                    && Character.isLowSurrogate(content.charAt(contentLimit))) {
+                contentLimit--;
+            }
+            return content.substring(0, contentLimit) + TRUNCATION_NOTICE;
         } catch (IOException | InvalidPathException e) {
             throw new ToolException("Could not read the requested file.", e);
         }

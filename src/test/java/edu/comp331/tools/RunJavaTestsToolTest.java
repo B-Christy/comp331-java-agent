@@ -1,9 +1,5 @@
 package edu.comp331.tools;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,6 +7,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -100,5 +100,41 @@ public class RunJavaTestsToolTest {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows")
                 ? List.of("cmd.exe", "/d", "/s", "/c", "mvn.cmd test")
                 : List.of("mvn", "test");
+    }
+
+    @Test
+    public void reportsNonzeroExitAsFailure() throws Exception {
+        Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
+        Path project = Files.createDirectory(sandbox.resolve("project"));
+        Files.writeString(project.resolve("pom.xml"), "<project/>");
+
+        RunJavaTestsTool tool = new RunJavaTestsTool(
+                new SandboxPaths(sandbox),
+                (command, directory, timeout)
+                -> new RunJavaTestsTool.ProcessResult(1, "BUILD FAILURE", false));
+
+        String result = tool.execute("project");
+
+        assertTrue(result.startsWith("Maven tests failed with exit code 1."));
+        assertFalse(result.startsWith("Maven tests exited with code 0."));
+        assertTrue(result.contains("BUILD FAILURE"));
+    }
+
+    @Test
+    public void reportsTimedOutRunAsTimeoutNotSuccess() throws Exception {
+        Path sandbox = temporaryFolder.newFolder("sandbox").toPath();
+        Path project = Files.createDirectory(sandbox.resolve("project"));
+        Files.writeString(project.resolve("pom.xml"), "<project/>");
+
+        RunJavaTestsTool tool = new RunJavaTestsTool(
+                new SandboxPaths(sandbox),
+                (command, directory, timeout)
+                -> new RunJavaTestsTool.ProcessResult(-1, "Still running", true));
+
+        String result = tool.execute("project");
+
+        assertTrue(result.startsWith("Maven tests timed out after 5 minutes."));
+        assertFalse(result.startsWith("Maven tests exited with code 0."));
+        assertTrue(result.contains("Still running"));
     }
 }

@@ -17,8 +17,8 @@ public final class RunJavaTestsTool implements AgentTool<String, String> {
     private static final List<String> COMMAND = System.getProperty("os.name")
             .toLowerCase(Locale.ROOT)
             .startsWith("windows")
-                    ? List.of("cmd.exe", "/d", "/s", "/c", "mvn.cmd test")
-                    : List.of("mvn", "test");
+            ? List.of("cmd.exe", "/d", "/s", "/c", "mvn.cmd test")
+            : List.of("mvn", "test");
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
     private static final int MAX_OUTPUT_CHARACTERS = 100_000;
 
@@ -67,9 +67,14 @@ public final class RunJavaTestsTool implements AgentTool<String, String> {
             }
 
             ProcessResult result = processRunner.run(COMMAND, project, TIMEOUT);
-            String status = result.timedOut
-                    ? "Maven tests timed out after " + TIMEOUT.toMinutes() + " minutes."
-                    : "Maven tests exited with code " + result.exitCode + ".";
+            String status;
+            if (result.timedOut) {
+                status = "Maven tests timed out after " + TIMEOUT.toMinutes() + " minutes.";
+            } else if (result.exitCode == 0) {
+                status = "Maven tests exited with code 0.";
+            } else {
+                status = "Maven tests failed with exit code " + result.exitCode + ".";
+            }
             return status + System.lineSeparator() + result.output;
         } catch (IOException | InvalidPathException e) {
             throw new ToolException("Could not run tests in the requested project.", e);
@@ -81,11 +86,13 @@ public final class RunJavaTestsTool implements AgentTool<String, String> {
 
     @FunctionalInterface
     interface ProcessRunner {
+
         ProcessResult run(List<String> command, Path workingDirectory, Duration timeout)
                 throws IOException, InterruptedException;
     }
 
     static final class ProcessResult {
+
         private final int exitCode;
         private final String output;
         private final boolean timedOut;
@@ -98,6 +105,7 @@ public final class RunJavaTestsTool implements AgentTool<String, String> {
     }
 
     private static final class MavenProcessRunner implements ProcessRunner {
+
         @Override
         public ProcessResult run(List<String> command, Path workingDirectory, Duration timeout)
                 throws IOException, InterruptedException {
