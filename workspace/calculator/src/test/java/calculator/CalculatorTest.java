@@ -30,6 +30,11 @@ class CalculatorTest {
     }
 
     @Test
+    void dividesNegativeNumbers() {
+        assertEquals(-2.5, calculator.divide(-5.0, 2.0), 0.000001);
+    }
+
+    @Test
     void supportsNegativeNumbers() {
         assertEquals(-5.0, calculator.add(-2.0, -3.0), 0.000001);
     }
@@ -44,6 +49,14 @@ class CalculatorTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> calculator.divide(10.0, 0.0)
+        );
+    }
+
+    @Test
+    void rejectsDivisionByNegativeZero() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> calculator.divide(10.0, -0.0)
         );
     }
 }

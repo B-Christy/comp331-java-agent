@@ -15,9 +15,13 @@ Put your Gemini API key in a `.env` file next to `pom.xml`:
 
 ```text
 GEMINI_API_KEY=your_api_key_here
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
-Make sure `.env` is in `.gitignore so the key doesn’t get committed.
+Make sure `.env` is in `.gitignore` so the key doesn’t get committed.
+`GEMINI_MODEL` is optional; the default is `gemini-3.8-flash`. You can set it in
+`.env` or in the environment. The environment value takes precedence when both
+are set.
 
 ## Running the program
 
@@ -136,6 +140,86 @@ A controlled agent workflow should proceed through these stages:
 6. **Tool-result message:** Return the tool output, or an explicit failure for invalid arguments, unsafe paths, rejected approval, or tool errors.
 7. **Evaluation:** Let the model evaluate the result and continue or finish, with a maximum of 10 model iterations.
 8. **Final response:** Return the model’s final answer without implying a rejected or failed operation succeeded.
+
+### Tool arguments and approvals
+
+| Tool | Required arguments | Approval required |
+| --- | --- | --- |
+| `list_files` | `relative_directory` | No |
+| `read_file` | `relative_path` | No |
+| `write_file` | `relative_path`, `content` | Yes |
+| `run_java_tests` | `relative_project_directory` | Yes |
+
+### Clean-checkout setup and reproduction
+
+From a clean checkout, install JDK 17 or newer and Maven, then run these commands
+from the repository root. JDK 17 is required by the calculator sandbox project:
+
+```powershell
+java -version
+mvn -version
+mvn test
+```
+
+Create a root-level `.env` file containing your own Gemini key, or set
+`GEMINI_API_KEY` in the environment. Never commit or paste the key into a prompt.
+The successful run used `gemini-3.6-flash`; set `GEMINI_MODEL=gemini-3.6-flash`
+in `.env` to request that model. The CLI uses `workspace/calculator` as its sandbox. To reproduce the
+controlled calculator workflow, run:
+
+```powershell
+mvn compile exec:java "-Dexec.args=--verbose --max-iterations 10 Read src/main/java/calculator/Calculator.java and src/test/java/calculator/CalculatorTest.java directly using read_file. If dividesByNegativeDenominator is absent, request approval to call write_file to add a test asserting calculator.divide(5.0, -2.0) equals -2.5, and wait for approval before writing. Then request separate approval to call run_java_tests for project directory . and wait for the decision, whether or not the test already exists. Finish with the actual test result."
+```
+
+The model may list/read files without prompting. Before `write_file` or
+`run_java_tests`, the CLI displays the exact tool name and arguments. Enter
+`y` to approve or `n` to reject; other input is not accepted. EOF rejects the
+call. Unknown tools and invalid arguments are returned as failed tool results.
+The maximum is 10 model requests; a tool call on the final request is not run.
+
+After a run ends with a final response or the iteration limit, a JSON artifact is
+written under `artifacts/lab5-runs/` with a unique `run-*.json` name. It records
+the prompt, assistant/model messages, tool calls and outputs, approval
+decisions, successful write paths, changed sandbox paths, test/evaluation
+results, and final response or stop reason. Tool-call inputs and outputs are
+included and can contain file contents. The changed-file summary stores paths
+and change status; snapshot hashes are used internally and are not saved in the
+artifact. The active API key,
+credential-named fields, and common token/bearer formats are redacted; review
+artifacts before sharing them. This directory remains git-ignored. The
+successful original artifact is unchanged and ignored; a reviewed, sanitized
+submission copy is included at
+[submission/lab5-run-a86246d8-7b71-401a-9a6d-d633f76762df.sanitized.json](./submission/lab5-run-a86246d8-7b71-401a-9a6d-d633f76762df.sanitized.json).
+Runs that fail before the loop returns a terminal result do not produce an
+artifact.
+
+The root `mvn test` does not run the calculator sandbox tests; those are run by
+the approved sandbox tool.
+
+### Lab 5 workflow demonstration
+
+The Java coding agent completed a controlled run using `gemini-3.6-flash`. It inspected `Calculator.java` and `CalculatorTest.java`, identified missing regression coverage for division with a negative numerator, and proposed `dividesNegativeNumbers`. After separate human approvals, it wrote the test and ran the calculator sandbox tests.
+
+**Result:** 9 tests passed; 0 failures or errors. The run used 4 model requests and changed only `workspace/calculator/src/test/java/calculator/CalculatorTest.java`.
+
+**Run artifact:** `artifacts/lab5-runs/run-a86246d8-7b71-401a-9a6d-d633f76762df.json`. This successful artifact is git-ignored, so it is available only in the working checkout.
+A sanitized copy for clean-checkout review is included at
+[submission/lab5-run-a86246d8-7b71-401a-9a6d-d633f76762df.sanitized.json](./submission/lab5-run-a86246d8-7b71-401a-9a6d-d633f76762df.sanitized.json);
+it preserves the run results while removing local path details and thought-signature
+metadata.
+
+Inline Copilot was also used separately to add the `rejectsDivisionByNegativeZero` regression test and run the calculator tests. That was a Copilot-assisted sandbox interaction, not a Gemini-backed Java-agent run.
+
+### Lab 5 limitations
+
+- The sandbox constrains file paths, but Maven and project code still run with
+  the current process's privileges. Do not run untrusted projects.
+- Reads and listings can access any file inside the configured sandbox; there
+  is no secret-file filter.
+- The test tool reports Maven's process result and does not independently
+  verify that useful tests ran.
+
+See [RISK_ANALYSIS.md](./RISK_ANALYSIS.md) for the detailed risk analysis.
 
 ## AI Assistance
 

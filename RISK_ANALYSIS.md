@@ -1,5 +1,9 @@
 # Lab 4: AI Risk Analysis and Production Readiness
 
+> **Historical snapshot:** This document records the Lab 4 review. State
+> descriptions and checklists below reflect the implementation at that time;
+> current Lab 5 status is summarized at the end.
+
 ## Risk analysis
 
 | Risk                                                                           | Tool/component                                      | Category                     | Likelihood                                   | Impact | Current control                                                                                                                                                                                                                                                                                                                              | Mitigation decision                                                                                                                                                                            |
@@ -14,10 +18,11 @@
 | A long test log hides the final result                                         | `RunJavaTestsTool`                                  | Reliability                  | Low for the current calculator project       | Medium | Captured output is capped at 100,000 characters, but the result has no truncation marker.                                                                                                                                                                                                                                                    | Defer. The current calculator project has short test output; make truncation explicit if larger builds are supported.                                                                          |
 | A status-string wording change breaks the demo check                           | `ToolDemo`, `RunJavaTestsTool`                      | Maintainability              | Low                                          | Low    | `ToolDemo` checks success with `startsWith` on a human-readable status string. A wording change could break the demo.                                                                                                                                                                                                                        | Defer a structured result type until a real tool-loop caller needs to consume statuses programmatically.                                                                                       |
 
-### Not current risks
+### Not current risks (historical Lab 4 state)
 
-The tools are not connected to Main yet, so an AI cannot currently choose file paths or summarize tool results. I left misleading AI output out of the risk table for now. I would revisit it if I add a tool loop.
+At the time of this Lab 4 review, the tools were not connected to Main, so an AI could not choose file paths or summarize tool results. That statement describes the historical Lab 4 state; the Lab 5 loop now connects Main to the registered tools. I left misleading AI output out of the risk table for now. I would revisit it if I add a tool loop.
 I also decided not to include hard links or concurrent path changes as current risks. They may matter in a shared or hostile environment, but that is not how I am using this local coursework demo.
+These statements and decisions describe the historical Lab 4 assessment, not the current Lab 5 implementation.
 
 ## Safeguards and tests
 
@@ -48,7 +53,7 @@ I decided not to block every file named .env. That rule could miss secrets with 
 - [x] Tests cover nonzero exits and timeouts.
 - [x] The demo uses `workspace/calculator` as its sandbox.
 
-### Before letting an agent use the tools
+### Before letting an agent use the tools (Lab 4 checklist; historical)
 
 - [ ] Add a real approval step before overwriting files or running tests.
 - [ ] Keep project files separate from credentials and unrelated files.
@@ -64,7 +69,7 @@ I decided not to block every file named .env. That rule could miss secrets with 
 - [x] Make sure timeout or interruption does not leave a process running.
 - [ ] Make sure a long test log does not hide the final result.
 
-## Lab 5 and final-project priorities
+## Lab 5 and final-project priorities (Lab 4 planning snapshot)
 
 1. Implement explicit read-truncation reporting and test the boundary cases.
 2. Add failure and timeout status tests for `RunJavaTestsTool`.
@@ -87,3 +92,21 @@ Baseline results recorded before this document was added (2026-11-22):
 | `mvn test` from the repository root                 | `BUILD SUCCESS`; 26 tests, 0 failures, 0 errors, 0 skipped |
 | `mvn test "-Dtest=*Tool*"` from the repository root | `BUILD SUCCESS`; 23 tests, 0 failures, 0 errors, 0 skipped |
 | `mvn test` from `workspace/calculator`              | `BUILD SUCCESS`; 7 tests, 0 failures, 0 errors, 0 skipped  |
+
+## Lab 5 implementation status
+
+The current CLI uses `AgentLoop` and `ToolRegistry` with the `workspace/calculator`
+sandbox. Gemini receives the registered tool definitions on each request; the
+loop is capped at 10 model requests. File reads and listings are non-interactive,
+while `write_file` and `run_java_tests` require separate `y`/`n` approval.
+
+The Maven tool requires a sandbox-contained project with a `pom.xml`, uses a
+fixed `mvn test` command, and has a five-minute timeout. Maven still runs with
+the current process's privileges, and the tool reports the process result
+rather than verifying test discovery. File reads remain unrestricted within the
+configured sandbox root, so that root should stay separate from credentials.
+
+Run artifacts are written under the git-ignored `artifacts/lab5-runs/` folder.
+The successful run recorded four model requests, separate approvals for the
+write and test run, and nine passing calculator tests. A sanitized copy is
+included in the submission; the original artifact remains unchanged.
