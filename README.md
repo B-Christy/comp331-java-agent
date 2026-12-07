@@ -114,12 +114,29 @@ The demo creates `workspace/calculator/tool-demo-output.txt` and leaves it there
 See [RISK_ANALYSIS.md](./RISK_ANALYSIS.md) for the risk table, readiness
 checklist, Copilot analysis notes, and baseline test results.
 
-## AI Usage
+### AI Usage
 
-### Accepted
+#### Accepted
 
 I accepted a proposal to inject a process runner so the command restriction could be tested without launching Maven. The test verifies that the runner receives only the fixed Maven test command. The tool tests passed.
 
-### Revised
+#### Revised
 
 The original path-traversal test name `../outside.txt` but did not create that file. I revised it by creating an existing file oustide the sandbox for testing.
+
+## Lab 5: Controlled Tool Workflow
+
+A controlled agent workflow should proceed through these stages:
+
+1. **Intake:** Accept a nonblank user request; report invalid input before contacting the model.
+2. **Model request:** Send the conversation and available tool descriptions to the model.
+3. **Tool-call detection:** Inspect the structured response and resolve only exact registered tool names; unknown tools are rejected.
+4. **Approval:** Request explicit approval before actions such as writing files or running tests. A rejected request is not executed.
+5. **Tool execution:** Validate required arguments and run existing tools, keeping file access and Maven execution within their sandbox restrictions.
+6. **Tool-result message:** Return the tool output, or an explicit failure for invalid arguments, unsafe paths, rejected approval, or tool errors.
+7. **Evaluation:** Let the model evaluate the result and continue or finish, with a maximum of 10 model iterations.
+8. **Final response:** Return the model’s final answer without implying a rejected or failed operation succeeded.
+
+## AI Assistance
+
+Copilot was used to brainstorm ideas for the loop stages before implementation as well as to generate pseudocode for the initial implementation.
